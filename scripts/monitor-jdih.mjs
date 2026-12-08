@@ -69,7 +69,7 @@ async function safeFetch(url,fetchFn=fetch){
      const location=response.headers.get('location');if(!location)throw Error('Redirect without location');
      current=new URL(location,current);continue;
    }
-   if(!response.ok)throw Error('Official page HTTP '+response.status);
+   if(!response.ok)throw Object.assign(Error('Official page HTTP '+response.status),{transient:response.status===429||response.status>=500});
    const mime=response.headers.get('content-type')||'';
    if(!mime.toLowerCase().includes('text/html'))throw Error('Unexpected non-HTML response');
    const size=Number(response.headers.get('content-length')||0);
@@ -79,13 +79,23 @@ async function safeFetch(url,fetchFn=fetch){
  }
  throw Error('Too many redirects');
 }
-export async function runMonitor({fetchFn=fetch,read=readFile,write=writeFile,date=new Date()}={}){
+// JDIH kadang lambat atau menolak sesaat; coba ulang hanya gangguan sementara (timeout, jaringan, 429/5xx).
+const isTransient=e=>e?.transient===true||e?.name==='AbortError'||e?.name==='TypeError';
+export async function fetchWithRetry(url,fetchFn=fetch,{attempts=3,delays=[5000,15000],sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ for(let attempt=1;;attempt++){
+   try{return await safeFetch(url,fetchFn)}
+   catch(e){if(attempt>=attempts||!isTransient(e))throw e;await sleep(delays[attempt-1]??delays.at(-1))}
+ }
+}
+export async function runMonitor({fetchFn=fetch,read=readFile,write=writeFile,date=new Date(),retry={}}={}){
  const watchData=JSON.parse(await read(watchPath,'utf8'));
  const watch=watchData.watch||[];if(watch.length<1||watch.length>30)throw Error('Invalid watchlist');
  let previous={};try{previous=JSON.parse(await read(statePath,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
  const latest=[];
  for(const item of watch){
-   const html=await safeFetch(item.url,fetchFn);
+   let html;
+   try{html=await fetchWithRetry(item.url,fetchFn,retry)}
+   catch(e){throw Error(`${item.id}: ${e.name==='AbortError'?'JDIH tidak merespons dalam 14 detik':e.message}`)}
    latest.push(parseJdihPage(html,item));
  }
  const built=buildObservations(previous,latest,watch,date.toISOString());
