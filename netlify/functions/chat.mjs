@@ -56,7 +56,9 @@ export default async (request) => {
     });
   }catch(e){return json({error:e?.name==='TimeoutError'?'Gemini belum merespons tepat waktu. Coba lagi.':'Tidak bisa menghubungi Gemini. Periksa koneksi fungsi Netlify.'},502,a.origin);}
   let d={};try{d=await upstream.json();}catch{}
-  if(!upstream.ok){const message=upstream.status===429?'Kuota/rate limit Gemini Free sedang habis. Coba lagi nanti.':upstream.status===404?'Model Gemini tidak tersedia. Periksa GEMINI_MODEL pada Netlify.':`Permintaan Gemini gagal (HTTP ${upstream.status}).`;return json({error:message},upstream.status===429?429:502,a.origin);}
+  if(!upstream.ok){
+    if(upstream.status===401||upstream.status===403)return json({error:'Server FAQ tidak dapat mengakses Gemini. Pengelola perlu memeriksa GEMINI_API_KEY, izin API, dan model di Netlify.',code:'GEMINI_AUTH_FAILED'},503,a.origin);
+    const message=upstream.status===429?'Kuota/rate limit Gemini Free sedang habis. Coba lagi nanti.':upstream.status===404?'Model Gemini tidak tersedia. Periksa GEMINI_MODEL pada Netlify.':`Permintaan Gemini gagal (HTTP ${upstream.status}).`;return json({error:message},upstream.status===429?429:502,a.origin);}
   const reply=(d.candidates||[]).flatMap(c=>(c.content?.parts||[]).filter(x=>typeof x.text==='string').map(x=>x.text)).join('\n').trim();
   if(!reply)return json({error:'Gemini tidak menghasilkan respons teks yang dapat ditampilkan.'},502,a.origin);
   // Never retain full chat, Gemini output, history, IP or account data.

@@ -41,6 +41,7 @@
     api: sessionStore.getItem(KEYS.endpoint) || config.API_URL || '',
     code: sessionStore.getItem(KEYS.code) || '',
     connected: false,
+    aiVerified: false,
     pending: false,
     captureEnabled: false,
     ragActive: false
@@ -116,7 +117,7 @@
     }
     wrap.append(bubble);$('messages').append(wrap);return wrap;}
   function render(){renderHistory();$('messages').replaceChildren();const c=current();const has=c?.messages.length;$('welcomeArea').classList.toggle('hidden',!!has);if(has) c.messages.forEach(m=>addMessage(m.role,m.text,m.kind,m.sources,m.verificationLinks));requestAnimationFrame(()=>{ $chat.scrollTop=has?$chat.scrollHeight:0; });}
-  function status(mode){$('connectionText').textContent=mode==='online'?'AI Gemini terhubung':mode==='pending'?'Menghubungkan...':'Mode demo offline';$('statusPulse').classList.toggle('online',mode==='online');$('composerMode').textContent=mode==='online'?'AI Gemini · percakapan langsung':'Mode demo lokal';$('welcomeStatus').textContent=mode==='online'?(state.ragActive?'✦  AI online, pencarian peraturan sudah aktif.':'✦  AI online siap digunakan. Indeks peraturan belum diaktifkan.'):'◌  Mode demo offline aktif. Hubungkan Netlify pada Pengaturan untuk chat AI.';}
+  function status(mode){$('connectionText').textContent=mode==='online'?(state.aiVerified?'AI berhasil menjawab':'Server FAQ tersambung'):mode==='pending'?'Menghubungkan...':mode==='error'?'AI belum dapat menjawab':'Mode demo offline';$('statusPulse').classList.toggle('online',mode==='online'&&state.aiVerified);$('composerMode').textContent=mode==='online'?(state.aiVerified?'AI Gemini · percakapan langsung':'Server siap · jawaban AI belum diuji'):mode==='error'?'Periksa koneksi layanan AI':'Mode demo lokal';$('welcomeStatus').textContent=mode==='online'?(state.aiVerified?'Jawaban AI telah diterima. Periksa sumber dan rujukannya.':'Server FAQ dapat diakses. Akses Gemini baru teruji setelah jawaban diterima.'):mode==='error'?'Server belum berhasil mendapatkan jawaban Gemini. Periksa pesan kesalahan.':'Mode demo offline aktif. Hubungkan Netlify pada Pengaturan untuk chat AI.';}
   function demoAnswer(q){const t=q.toLowerCase();if(/52|53|belanja|akun/.test(t))return 'Untuk membedakan kelompok belanja 52 dan 53, periksa sifat kegiatan, klasifikasi BAS, serta apakah hasil pekerjaan memenuhi kriteria belanja modal. Ini hanya contoh respons offline. Koneksi Gemini dan indeks peraturan diperlukan sebelum aplikasi dapat memberikan analisis yang berdasar sumber.';
     if(/revisi|pok|dipa/.test(t))return 'Proses revisi anggaran biasanya memerlukan pemeriksaan kewenangan, pagu dan volume keluaran, dokumen pendukung, serta mekanisme pengajuan yang berlaku. Respons ini masih simulasi; belum memeriksa naskah peraturan atau kewenangan revisi yang tepat.';
     if(/sbm|sbk|biaya/.test(t))return 'Dalam penyusunan anggaran, SBM dan SBK berperan sebagai acuan biaya sesuai regulasi dan tahun anggaran terkait. Ini respons contoh. Aktifkan AI online dan basis pengetahuan yang disetujui untuk jawaban bersumber.';
@@ -130,8 +131,9 @@
     const holder=addMessage('assistant','',state.connected?'online':'demo');const p=holder.querySelector('p');p.innerHTML='<span class="loading-dots" aria-label="Menyiapkan jawaban"><span></span><span></span><span></span></span>';
     $chat.scrollTop=$chat.scrollHeight;
     try { const output=state.connected?await requestAI(q,previous,state.captureEnabled&&$('learnOptIn')?.checked===true):{reply:demoAnswer(q),sources:[],verification_links:[],grounded:false};
+      if(state.connected){state.aiVerified=true;status('online');}
       c.messages.push({role:'assistant',text:output.reply,kind:state.connected?'online':'demo',sources:Array.isArray(output.sources)?output.sources:[],verificationLinks:Array.isArray(output.verification_links)?output.verification_links:[]}); }
-    catch(e){c.messages.push({role:'assistant',text:e?.name==='TimeoutError'?'Waktu permintaan habis. Coba lagi.':(e.message||'Terjadi kesalahan koneksi.'),kind:'error',sources:[]});}
+    catch(e){state.aiVerified=false;status('error');c.messages.push({role:'assistant',text:e?.name==='TimeoutError'?'Waktu permintaan habis. Coba lagi.':(e.message||'Terjadi kesalahan koneksi.'),kind:'error',sources:[]});}
     finally{c.updated=now();persist();setPending(false);render();$('questionInput').focus();}
   }
   function resizeTextarea(){$('questionInput').style.height='auto';$('questionInput').style.height=Math.min($('questionInput').scrollHeight,125)+'px';$('charCounter').textContent=$('questionInput').value.length+'/1500';}
@@ -142,7 +144,7 @@
     state.captureEnabled=info.faq_capture_enabled===true;
     if($('learnConsentWrap'))$('learnConsentWrap').hidden=!state.captureEnabled;
     if(!state.captureEnabled&&$('learnOptIn'))$('learnOptIn').checked=false;
-    state.connected=true;status('online');if(!silent)feedback('Koneksi berhasil! Gemini siap digunakan.','success');}catch(e){state.connected=false;status('offline');if(!silent)feedback(e.message,'error');}}
+    state.connected=true;state.aiVerified=false;status('online');if(!silent)feedback('Server FAQ dapat diakses. Kirim pertanyaan untuk menguji jawaban Gemini.','success');}catch(e){state.connected=false;state.aiVerified=false;status('offline');if(!silent)feedback(e.message,'error');}}
   function feedback(text,type=''){const f=$('settingsFeedback');f.className='feedback '+type;f.textContent=text;}
   function openSettings(){$('apiUrl').value=state.api;$('accessCode').value=state.code;feedback('');$('settingsModal').classList.remove('hidden');$('apiUrl').focus();}
   function closeSettings(){$('settingsModal').classList.add('hidden');}

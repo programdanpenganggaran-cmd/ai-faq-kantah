@@ -18,4 +18,9 @@ x=await get('POST',{question:'Apa itu RKA?',history:[{role:'user',text:'Halo'}]}
 globalThis.fetch=async()=>new Response(JSON.stringify({error:{message:'quota'}}),{status:429,headers:{'content-type':'application/json'}});
 x=await get('POST',{question:'Halo'});assert.equal(x.status,429);
 globalThis.fetch=originalFetch;
+for(const status of [401,403]){
+ globalThis.fetch=async()=>new Response(JSON.stringify({error:{message:'Authentication failed'}}),{status,headers:{'content-type':'application/json'}});
+ x=await get('POST',{question:'Halo'});assert.equal(x.status,503);assert.equal((await x.json()).code,'GEMINI_AUTH_FAILED');
+}
+globalThis.fetch=originalFetch;
 console.log('PASS: GET, origin, kode, validasi panjang/NIK, Gemini mock, status tanpa RAG, kuota.');
